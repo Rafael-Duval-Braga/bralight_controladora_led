@@ -22,7 +22,7 @@ ARTNET_PORT = 6454
 UNIVERSO = 0          # pode ser sobrescrito por config.json
 ENDERECO_DMX = 1      # 1-based; usa 4 canais: R, G, B, Intensidade
 
-PINOS_RGB = (0, 1, 3)           # evite GPIO 2, 8 e 9 (strapping / LED / BOOT)
+PINOS_RGB = (3, 1, 0)           # (obs trocar b por r) evite GPIO 2, 8 e 9 (strapping / LED / BOOT)
 FREQ_PWM = 2000                 # Hz (o MicroPython escolhe a maior resolucao possivel)
 GAMMA = 2.2
 LIMITE_CANAL = (1.0, 1.0, 1.0)  # teto por canal (0..1) para proteger o estagio de potencia
