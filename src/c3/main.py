@@ -2,8 +2,10 @@
 # Receptor Art-Net (UDP) -> PWM RGB com intensidade, gamma e fade suave.
 #
 # O ESP32 padrao (AP + pagina web) deve enviar pacotes ArtDmx para o
-# broadcast 192.168.4.255:6454 com 4 slots seguidos a partir do endereco DMX:
+# broadcast 192.168.4.255:6454 com ate 6 slots seguidos a partir do endereco DMX:
 #     slot 1 = R, slot 2 = G, slot 3 = B, slot 4 = Intensidade (0..255)
+#     slot 5 = Ventoinha (>= 128 liga)        - opcional, ausente = desligada
+#     slot 6 = Sem fade (>= 128 pula o fade)  - opcional, usado nos flashes do demo
 # Reenvie o estado atual a ~10 Hz: este codigo nao guarda cor nenhuma e a
 # luminaria sempre liga apagada ate chegar o primeiro pacote.
 
@@ -20,9 +22,14 @@ SENHA_REDE = "bralight123"
 
 ARTNET_PORT = 6454
 UNIVERSO = 0          # pode ser sobrescrito por config.json
-ENDERECO_DMX = 1      # 1-based; usa 4 canais: R, G, B, Intensidade
+ENDERECO_DMX = 1      # 1-based; usa ate 6 canais: R, G, B, Intensidade, Ventoinha, Sem fade
+CANAIS = 6
 
-PINOS_RGB = (3, 1, 0)           # (obs trocar b por r) evite GPIO 2, 8 e 9 (strapping / LED / BOOT)
+PINOS_RGB = (3, 1, 0)           # evite GPIO 2, 8 e 9 (strapping / LED / BOOT)
+# Ventoinha: ligar SEMPRE por MOSFET/transistor com diodo de roda-livre, nunca direto no pino.
+# GPIO21 e o U0TXD: o log da ROM pode piscar o pino no reset; um pull-down no gate
+# mantem isso como um pulso curto. O REPL do SuperMini usa a USB nativa, sem conflito.
+PINO_VENTOINHA = 21
 FREQ_PWM = 2000                 # Hz (o MicroPython escolhe a maior resolucao possivel)
 GAMMA = 2.2
 LIMITE_CANAL = (1.0, 1.0, 1.0)  # teto por canal (0..1) para proteger o estagio de potencia
@@ -50,14 +57,16 @@ def carregar_config():
         ENDERECO_DMX = int(cfg.get("endereco", ENDERECO_DMX))
     except (OSError, ValueError):
         pass
-    if not 1 <= ENDERECO_DMX <= 509:
+    if not 1 <= ENDERECO_DMX <= 513 - CANAIS:
         ENDERECO_DMX = 1
 
 
-# ======================= SAIDA PWM =======================
+# ======================= SAIDAS =======================
+ventoinha = Pin(PINO_VENTOINHA, Pin.OUT, value=0)
 pwm = [PWM(Pin(p), freq=FREQ_PWM, duty_u16=0) for p in PINOS_RGB]
 alvo = [0.0, 0.0, 0.0]    # 0..1, linear, ja com intensidade aplicada
 atual = [0.0, 0.0, 0.0]
+instantaneo = False       # True: a saida pula direto para o alvo (sem fade)
 
 
 def aplicar_comando(r, g, b, dim):
@@ -71,6 +80,7 @@ def aplicar_comando(r, g, b, dim):
 
 def apagar():
     alvo[0] = alvo[1] = alvo[2] = 0.0
+    ventoinha.value(0)
 
 
 def atualizar_saida():
@@ -80,7 +90,7 @@ def atualizar_saida():
         if a == t:
             continue
         a += (t - a) * SUAVIZACAO
-        if abs(t - a) < 0.0005:
+        if instantaneo or abs(t - a) < 0.0005:
             a = t
         atual[i] = a
         pwm[i].duty_u16(int((a ** GAMMA) * 65535))
@@ -92,6 +102,7 @@ ARTNET_ID = b"Art-Net\x00"
 
 def processar_artnet(pkt):
     """Retorna True se for um ArtDmx valido para o nosso universo e enderecamento."""
+    global instantaneo
     if len(pkt) < 18 or pkt[:8] != ARTNET_ID:
         return False
     if pkt[8] != 0x00 or pkt[9] != 0x50:          # opcode 0x5000 (ArtDmx), little-endian
@@ -105,6 +116,8 @@ def processar_artnet(pkt):
     if len(dmx) < i + 4:
         return False
     aplicar_comando(dmx[i], dmx[i + 1], dmx[i + 2], dmx[i + 3])
+    ventoinha.value(1 if len(dmx) > i + 4 and dmx[i + 4] >= 128 else 0)
+    instantaneo = len(dmx) > i + 5 and dmx[i + 5] >= 128
     return True
 
 
@@ -218,7 +231,7 @@ try:
     main()
 except Exception as e:
     print("Erro fatal:", e)
-    apagar()
+    apagar()               # tambem desliga a ventoinha
     for p in pwm:
         p.duty_u16(0)
     time.sleep(2)

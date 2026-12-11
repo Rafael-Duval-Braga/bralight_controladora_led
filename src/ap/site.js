@@ -6,6 +6,10 @@
   const dimmerValue = document.getElementById("dimmerValue");
   const rgbReadout = document.getElementById("rgbReadout");
   const statusEl = document.getElementById("status");
+  const fanToggle = document.getElementById("fanToggle");
+  const demoToggle = document.getElementById("demoToggle");
+  const allOffBtn = document.getElementById("allOff");
+  const presetBtns = document.querySelectorAll("[data-preset]");
 
   if (!canvas || !dimmerSlider) {
     console.error("Elementos #colorWheel ou #dimmerSlider não encontrados no DOM.");
@@ -22,11 +26,14 @@
   const radius = size / 2 - 4;
 
   // Estado base: (r, g, b) em brilho máximo (HSV V=1) + intensidade d (0..255)
+  // + ventoinha f (0/1) + modo demo (0/1)
   const state = {
     r: 255,
     g: 0,
     b: 0,
     d: 255,
+    f: 0,
+    demo: 0,
     hue: 0,
     sat: 1,
   };
@@ -159,8 +166,12 @@
       dimmerValue.textContent = `${state.d} (${pct}%)`;
     }
     if (rgbReadout) {
-      rgbReadout.textContent = `Cor base: (${state.r}, ${state.g}, ${state.b}) · Dimmer (d): ${state.d}`;
+      rgbReadout.textContent = state.demo
+        ? "Modo demo em execução"
+        : `Cor base: (${state.r}, ${state.g}, ${state.b}) · Dimmer (d): ${state.d}`;
     }
+    if (fanToggle) fanToggle.setAttribute("aria-pressed", state.f ? "true" : "false");
+    if (demoToggle) demoToggle.setAttribute("aria-pressed", state.demo ? "true" : "false");
     drawWheel();
   }
 
@@ -175,7 +186,9 @@
       return;
     }
     sending = true;
-    const url = `/set?r=${state.r}&g=${state.g}&b=${state.b}&d=${state.d}`;
+    const url =
+      `/set?r=${state.r}&g=${state.g}&b=${state.b}&d=${state.d}` +
+      `&f=${state.f}&demo=${state.demo}`;
     const ctrl = new AbortController();
     const timeout = setTimeout(() => ctrl.abort(), 2500);
     try {
@@ -218,6 +231,16 @@
     }
   }
 
+  // Envia já, descartando qualquer envio agendado (cliques e fim de arraste)
+  function sendNow() {
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+    lastSendTime = performance.now();
+    sendStateNow();
+  }
+
   function updateFromPointer(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -241,6 +264,7 @@
     state.r = r;
     state.g = g;
     state.b = b;
+    state.demo = 0; // controle manual encerra o demo
 
     updateUI();
     scheduleSend();
@@ -266,12 +290,7 @@
       canvas.releasePointerCapture(e.pointerId);
     }
     // Dispara envio final ao soltar para garantir que o último ponto seja aplicado
-    if (pendingTimer) {
-      clearTimeout(pendingTimer);
-      pendingTimer = null;
-    }
-    lastSendTime = performance.now();
-    sendStateNow();
+    sendNow();
   };
 
   canvas.addEventListener("pointerup", stopDragging);
@@ -280,18 +299,55 @@
   dimmerSlider.addEventListener("input", () => {
     const val = Math.max(0, Math.min(255, parseInt(dimmerSlider.value, 10) || 0));
     state.d = val;
+    state.demo = 0;
     updateUI();
     scheduleSend();
   });
 
-  dimmerSlider.addEventListener("change", () => {
-    if (pendingTimer) {
-      clearTimeout(pendingTimer);
-      pendingTimer = null;
-    }
-    lastSendTime = performance.now();
-    sendStateNow();
+  dimmerSlider.addEventListener("change", sendNow);
+
+  presetBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const [r, g, b] = btn.dataset.preset.split(",").map(Number);
+      state.r = r;
+      state.g = g;
+      state.b = b;
+      const pos = rgbToWheelPos(r, g, b);
+      state.hue = pos.hue;
+      state.sat = pos.sat;
+      if (state.d === 0) state.d = 255; // depois do "Desligar tudo" a cor precisa aparecer
+      state.demo = 0;
+      updateUI();
+      sendNow();
+    });
   });
+
+  if (fanToggle) {
+    fanToggle.addEventListener("click", () => {
+      state.f = state.f ? 0 : 1;
+      updateUI();
+      sendNow();
+    });
+  }
+
+  if (demoToggle) {
+    demoToggle.addEventListener("click", () => {
+      state.demo = state.demo ? 0 : 1;
+      updateUI();
+      sendNow();
+    });
+  }
+
+  if (allOffBtn) {
+    allOffBtn.addEventListener("click", () => {
+      // Mantém a cor: subir a intensidade de novo traz a luz de volta
+      state.d = 0;
+      state.f = 0;
+      state.demo = 0;
+      updateUI();
+      sendNow();
+    });
+  }
 
   async function loadInitialState() {
     try {
@@ -303,6 +359,8 @@
       state.g = Math.max(0, Math.min(255, Number(data.g ?? state.g)));
       state.b = Math.max(0, Math.min(255, Number(data.b ?? state.b)));
       state.d = Math.max(0, Math.min(255, Number(data.d ?? state.d)));
+      state.f = Number(data.f ?? state.f) ? 1 : 0;
+      state.demo = Number(data.demo ?? state.demo) ? 1 : 0;
 
       const pos = rgbToWheelPos(state.r, state.g, state.b);
       state.hue = pos.hue;

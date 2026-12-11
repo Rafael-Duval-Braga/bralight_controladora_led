@@ -14,6 +14,7 @@
       --muted: #a1a1aa;
       --border: #2e2e3a;
       --accent: #3b82f6;
+      --danger: #dc2626;
     }
 
     * {
@@ -122,6 +123,87 @@
       margin: 2px 0;
     }
 
+    .section-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .grid {
+      display: grid;
+      gap: 8px;
+    }
+
+    .grid-4 {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .grid-2 {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .btn {
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 6px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      -webkit-tap-highlight-color: transparent;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .toggle {
+      flex-direction: row;
+      justify-content: center;
+    }
+
+    .toggle .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--border);
+      transition: background 0.15s;
+    }
+
+    .toggle[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .toggle[aria-pressed="true"] .dot {
+      background: #ffffff;
+    }
+
+    .btn-off {
+      width: 100%;
+      background: transparent;
+      border-color: var(--danger);
+      color: #fca5a5;
+    }
+
+    .btn-off:active {
+      background: var(--danger);
+      color: #ffffff;
+    }
+
     .readout {
       width: 100%;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -154,6 +236,35 @@
       </div>
       <input id="dimmerSlider" type="range" min="0" max="255" value="255" />
     </div>
+
+    <div class="control-box">
+      <span class="section-title">Cores</span>
+      <div class="grid grid-4">
+        <button class="btn" type="button" data-preset="255,0,0">
+          <span class="swatch" style="background:#ff0000"></span>R
+        </button>
+        <button class="btn" type="button" data-preset="0,255,0">
+          <span class="swatch" style="background:#00ff00"></span>G
+        </button>
+        <button class="btn" type="button" data-preset="0,0,255">
+          <span class="swatch" style="background:#0000ff"></span>B
+        </button>
+        <button class="btn" type="button" data-preset="255,255,255">
+          <span class="swatch" style="background:#ffffff"></span>Branco
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-2" style="width:100%">
+      <button id="fanToggle" class="btn toggle" type="button" aria-pressed="false">
+        <span class="dot"></span>Ventoinha
+      </button>
+      <button id="demoToggle" class="btn toggle" type="button" aria-pressed="false">
+        <span class="dot"></span>Demo
+      </button>
+    </div>
+
+    <button id="allOff" class="btn btn-off" type="button">Desligar tudo</button>
 
     <div id="rgbReadout" class="readout">Cor base: (255, 0, 0) · Dimmer (d): 255</div>
   </main>
